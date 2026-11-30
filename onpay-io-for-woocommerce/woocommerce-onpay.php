@@ -30,7 +30,7 @@
 * Author URI: https://onpay.io/
 * Text Domain: wc-onpay
 * Domain Path: /languages
-* Version: 1.0.54
+* Version: 1.0.55
 * Requires PHP: 8.2
 **/
 
@@ -69,7 +69,7 @@ function init_onpay() {
     include_once __DIR__ . '/classes/gateway-klarna.php';
 
     class WC_OnPay extends WC_Payment_Gateway {
-        const PLUGIN_VERSION = '1.0.54';
+        const PLUGIN_VERSION = '1.0.55';
 
         const SETTING_ONPAY_GATEWAY_ID = 'gateway_id';
         const SETTING_ONPAY_SECRET = 'secret';
@@ -171,9 +171,13 @@ function init_onpay() {
             add_action('woocommerce_rest_checkout_process_payment_with_context', [$this, 'processPaymentWithContext'], 5, 2);
             add_filter('woocommerce_store_api_checkout_update_order_from_request', [$this, 'logCheckoutUpdate'], 1, 2);
             add_action('woocommerce_scheduled_subscription_payment_onpay_card', [$this, 'subscriptionPayment'], 1, 2);
+            add_action('woocommerce_scheduled_subscription_payment_onpay_applepay', [$this, 'subscriptionPayment'], 1, 2);
+            add_action('woocommerce_scheduled_subscription_payment_onpay_googlepay', [$this, 'subscriptionPayment'], 1, 2);
             add_action('woocommerce_order_status_completed', [$this, 'orderStatusCompleteEvent']);
             add_action('woocommerce_order_status_cancelled', [$this, 'orderStatusCancelledEvent']);
             add_action('woocommerce_subscription_cancelled_onpay_card', [$this, 'subscriptionCancellation']);
+            add_action('woocommerce_subscription_cancelled_onpay_applepay', [$this, 'subscriptionCancellation']);
+            add_action('woocommerce_subscription_cancelled_onpay_googlepay', [$this, 'subscriptionCancellation']);
             add_action('woocommerce_order_refunded', [$this, 'refundEvent'], 10, 2);
             add_action('woocommerce_process_shop_order_meta', [$this, 'handle_order_meta_box']);
             add_action('add_meta_boxes', [$this, 'meta_boxes']);
@@ -288,11 +292,17 @@ function init_onpay() {
          * Method used for callbacks from OnPay. Validates orders using OnPay as method.
          */
         public function callback() {
+            // Reject callbacks when no secret is configured
+            $secret = trim((string) $this->get_option(self::SETTING_ONPAY_SECRET));
+            if ('' === $secret) {
+                $this->json_response('Gateway not configured', true, 400);
+            }
+
             $orderHelper = new wc_onpay_order_helper();
 
             // Validate query parameters from OnPay
             $paymentWindow = new \OnPay\API\PaymentWindow();
-            $paymentWindow->setSecret($this->get_option(self::SETTING_ONPAY_SECRET));
+            $paymentWindow->setSecret($secret);
 
             // Get query values from callback
             $onpayNumber = wc_onpay_query_helper::get_query_value('onpay_number');
@@ -323,7 +333,7 @@ function init_onpay() {
 
             // Only process the callback if the order is still awaiting payment: new orders are
             // 'pending', renewal orders being retried via pay-for-order are 'failed'.
-            if ($order->has_status(['pending', 'failed'])) {
+            if ($order->has_status(['pending', 'failed']) && $this->isOnPayMethod($order->get_payment_method())) {
                 // If we're dealing with a subscription
                 if ($onpayType === 'subscription') {
                     // Write subscription id to subscription order and save it. This is the created subscription
@@ -1707,7 +1717,16 @@ function init_onpay() {
                 // We're not authorized with the API, and we have a 'code' value at hand.
                 // Let's authorize, and save the gatewayID and secret accordingly.
                 $state = wc_onpay_query_helper::get_query_value('state');
-                $onpayApi->finishAuthorize($code, is_string($state) && $state !== '' ? $state : null);
+                try {
+                    $onpayApi->finishAuthorize($code, is_string($state) && $state !== '' ? $state : null);
+                } catch (OnPay\API\Exception\TokenException | OnPay\API\Exception\ConnectionException $exception) {
+                    wc_onpay_logger_helper::logTokenProblem('Exception during OAuth callback', [
+                        'exception_message' => $exception->getMessage(),
+                        'exception_code' => $exception->getCode(),
+                        'location' => 'handle_oauth_callback'
+                    ]);
+                    $this->addAdminNotice(__('Could not connect your OnPay account. Please try again.', 'wc-onpay'), 'error');
+                }
                 if ($onpayApi->isAuthorized()) {
                     $this->update_option(self::SETTING_ONPAY_GATEWAY_ID, $onpayApi->gateway()->getInformation()->gatewayId);
                     $this->update_option(self::SETTING_ONPAY_SECRET, $onpayApi->gateway()->getPaymentWindowIntegrationSettings()->secret);
