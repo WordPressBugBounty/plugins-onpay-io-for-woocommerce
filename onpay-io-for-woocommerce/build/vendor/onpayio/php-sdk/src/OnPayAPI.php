@@ -36,7 +36,7 @@ use WoocommerceOnpay\Psr\Log\LoggerInterface;
  */
 final class OnPayAPI
 {
-    const SDK_VERSION = '2.0.0';
+    const SDK_VERSION = '2.0.1';
     /**
      * Timeouts, in seconds, given to a Guzzle client the SDK discovers itself: the same
      * values the 1.x cURL client used. An injected client keeps whatever its caller configured.

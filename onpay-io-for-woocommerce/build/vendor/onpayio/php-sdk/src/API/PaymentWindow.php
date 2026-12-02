@@ -70,6 +70,9 @@ final class PaymentWindow
     private ?Cart $cart = null;
     private ?bool $surcharge_enabled = null;
     private ?int $surcharge_vat_rate = null;
+    private ?int $recurring_amount = null;
+    private ?int $recurring_interval_days = null;
+    private ?string $cardUuid = null;
     /**
      * @var list<string>
      */
@@ -440,7 +443,7 @@ final class PaymentWindow
             $this->cart->throwOnInvalid($this->getAmount());
             $fields = array_merge($fields, $this->cart->getFields());
         }
-        $values = ['gatewayId' => $this->gatewayId, 'currency' => $this->currency, 'amount' => $this->amount, 'reference' => $this->reference, 'acceptUrl' => $this->acceptUrl, 'type' => $this->type, '_3dsecure' => $this->_3dsecure, 'language' => $this->language, 'declineUrl' => $this->declineUrl, 'callbackUrl' => $this->callbackUrl, 'design' => $this->design, 'testMode' => $this->testMode, 'method' => $this->method, 'delivery_disabled' => $this->delivery_disabled, 'subscription_with_transaction' => $this->subscription_with_transaction, 'website' => $this->website, 'platform' => $this->platform, 'expiration' => $this->expiration, 'surcharge_enabled' => $this->surcharge_enabled, 'surcharge_vat_rate' => $this->surcharge_vat_rate];
+        $values = ['gatewayId' => $this->gatewayId, 'currency' => $this->currency, 'amount' => $this->amount, 'reference' => $this->reference, 'acceptUrl' => $this->acceptUrl, 'type' => $this->type, '_3dsecure' => $this->_3dsecure, 'language' => $this->language, 'declineUrl' => $this->declineUrl, 'callbackUrl' => $this->callbackUrl, 'design' => $this->design, 'testMode' => $this->testMode, 'method' => $this->method, 'delivery_disabled' => $this->delivery_disabled, 'subscription_with_transaction' => $this->subscription_with_transaction, 'website' => $this->website, 'platform' => $this->platform, 'expiration' => $this->expiration, 'surcharge_enabled' => $this->surcharge_enabled, 'surcharge_vat_rate' => $this->surcharge_vat_rate, 'recurring_amount' => $this->recurring_amount, 'recurring_interval_days' => $this->recurring_interval_days];
         foreach ($values as $field => $value) {
             if (null !== $value) {
                 $key = '';
@@ -569,6 +572,26 @@ final class PaymentWindow
         }
     }
     /**
+     * Makes this a cardholder-initiated payment on a stored card: the cardholder confirms and
+     * authenticates the payment on that card. Requires type `transaction`.
+     *
+     * Only available on payment links from the API, created with
+     * {@see \OnPay\API\PaymentService::createNewPayment()}.
+     *
+     * @param string $cardUuid The uuid of the subscription that holds the card
+     */
+    public function setCardUuid(string $cardUuid): void
+    {
+        $this->cardUuid = $cardUuid;
+    }
+    /**
+     * Returns the stored card's subscription uuid, or null when none was set.
+     */
+    public function getCardUuid(): ?string
+    {
+        return $this->cardUuid;
+    }
+    /**
      * @param bool $surcharge_enabled
      */
     public function setSurchargeEnabled(bool $surcharge_enabled): void
@@ -603,5 +626,43 @@ final class PaymentWindow
     public function getSurchargeVatRate()
     {
         return $this->surcharge_vat_rate;
+    }
+    /**
+     * Sets the amount expected to be charged each time on the subscription, in minor units.
+     *
+     * Only an estimate, and only relevant when the type is `subscription`. Optional in the
+     * SDK, even though the OnPay documentation marks it as required; null clears the field.
+     *
+     * @param int|null $recurringAmount
+     */
+    public function setRecurringAmount(?int $recurringAmount): void
+    {
+        $this->recurring_amount = $recurringAmount;
+    }
+    /**
+     * @return int|null
+     */
+    public function getRecurringAmount(): ?int
+    {
+        return $this->recurring_amount;
+    }
+    /**
+     * Sets the typical number of days between charges on the subscription, from 1 to 365.
+     *
+     * Only an estimate, and only relevant when the type is `subscription`. Optional in the
+     * SDK, even though the OnPay documentation marks it as required; null clears the field.
+     *
+     * @param int|null $recurringIntervalDays
+     */
+    public function setRecurringIntervalDays(?int $recurringIntervalDays): void
+    {
+        $this->recurring_interval_days = $recurringIntervalDays;
+    }
+    /**
+     * @return int|null
+     */
+    public function getRecurringIntervalDays(): ?int
+    {
+        return $this->recurring_interval_days;
     }
 }
